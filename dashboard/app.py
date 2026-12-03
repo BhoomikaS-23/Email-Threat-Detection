@@ -10,7 +10,6 @@ from parser.parser import parse_email_file
 from fusion.fusion import analyze_email
 
 st.set_page_config(page_title="Email Threat Detection", page_icon="📧")
-st.write("hello, dashboard is running")
 st.title("Email Threat Detection & Forensics")
 st.write("Upload an .eml file to analyze it.")
 
@@ -28,10 +27,13 @@ if uploaded:
         os.remove(path)
 
     level = report["risk_level"]
-    colors = {"LOW": "green", "MEDIUM": "orange", "HIGH": "red"}
+    colors = {"LOW": "green", "SUSPICIOUS": "orange", "HIGH": "red"}
 
     st.markdown(f"## Risk: :{colors[level]}[{level}]")
     st.metric("Risk score", report["risk_score"])
+
+    if level == "SUSPICIOUS":
+        st.info("Suspicious: worth a manual check — not a claim that the email is malicious.")
 
     st.subheader("Email details")
     st.write(f"**Subject:** {email.subject}")

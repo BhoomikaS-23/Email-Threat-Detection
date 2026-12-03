@@ -36,6 +36,18 @@ def run_engines(parsed_email: ParsedEmail) -> list[EngineResult]:
     return results
 
 
+def risk_level(score):
+    """Map a (rounded) risk score to a risk level.
+
+    Boundaries (inclusive): >= 0.45 -> HIGH, >= 0.20 -> SUSPICIOUS, else LOW.
+    """
+    if score >= 0.45:
+        return "HIGH"
+    if score >= 0.20:
+        return "SUSPICIOUS"
+    return "LOW"
+
+
 def fuse(results: list[EngineResult]) -> dict:
     total_weight = 0.0
     weighted_sum = 0.0
@@ -49,16 +61,11 @@ def fuse(results: list[EngineResult]) -> dict:
         total_weight += weight
 
     risk_score = weighted_sum / total_weight if total_weight else 0.0
-
-    if risk_score >= 0.6:
-        level = "HIGH"
-    elif risk_score >= 0.3:
-        level = "MEDIUM"
-    else:
-        level = "LOW"
+    risk_score = round(risk_score, 2)
+    level = risk_level(risk_score)
 
     return {
-        "risk_score": round(risk_score, 2),
+        "risk_score": risk_score,
         "risk_level": level,
         "engine_results": results,
     }
