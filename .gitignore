@@ -21,3 +21,4 @@ htmlcov/
 
 # Logs
 *.log
+__pycache__/
