@@ -1,19 +1,25 @@
-import sys
-import os
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
 import json
+import os
+import sys
 import urllib.request
 
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import lookup_cache
 from schemas import ParsedEmail, EngineResult
 
 GEO_URL = (
     "http://ip-api.com/json/{ip}"
-    "?fields=status,country,regionName,city,isp,proxy,hosting"
+    "?fields=status,country,regionName,city,lat,lon,isp,proxy,hosting"
 )
 
 
 def lookup_ip(ip):
+    key = f"geo:{ip}"
+    cached = lookup_cache.get(key)
+    if cached is not None:
+        return cached
+
     try:
         with urllib.request.urlopen(GEO_URL.format(ip=ip), timeout=5) as resp:
             data = json.loads(resp.read().decode("utf-8"))
@@ -23,6 +29,7 @@ def lookup_ip(ip):
     if data.get("status") != "success":
         return None
 
+    lookup_cache.put(key, data)
     return data
 
 
@@ -73,10 +80,6 @@ def trace_origin(parsed_email: ParsedEmail) -> EngineResult:
 
 
 if __name__ == "__main__":
-    import os
-    import sys
-
-    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     sys.stdout.reconfigure(encoding="utf-8")
 
     from parser.parser import parse_email_file

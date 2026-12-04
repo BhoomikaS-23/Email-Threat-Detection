@@ -1,9 +1,10 @@
-import sys
 import os
+import socket
+import sys
+
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import socket
-
+import lookup_cache
 from schemas import ParsedEmail, EngineResult
 
 DNSBLS = ["zen.spamhaus.org", "bl.spamcop.net"]
@@ -13,19 +14,45 @@ def reverse_ip(ip):
     return ".".join(reversed(ip.split(".")))
 
 
-def check_dnsbl(ip, zone):
+def _query(ip, zone):
+    """Raw lookup. True = listed, False = not listed, None = refused."""
     query = f"{reverse_ip(ip)}.{zone}"
 
     try:
         answer = socket.gethostbyname(query)
     except socket.gaierror:
-        return False  # name not found = not listed
+        return False
 
     # Spamhaus answers 127.255.255.x when it refuses the query
     if answer.startswith("127.255.255."):
         return None
 
     return True
+
+
+_zone_ok = {}
+
+
+def zone_working(zone):
+    """A blocklist is usable only if its test address 127.0.0.2 comes back listed."""
+    if zone not in _zone_ok:
+        _zone_ok[zone] = _query("127.0.0.2", zone) is True
+    return _zone_ok[zone]
+
+
+def check_dnsbl(ip, zone):
+    key = f"dnsbl:{zone}:{ip}"
+    cached = lookup_cache.get(key)
+    if cached is not None:
+        return cached
+
+    if not zone_working(zone):
+        return None  # a "not listed" answer can't be trusted
+
+    result = _query(ip, zone)
+    if result is not None:
+        lookup_cache.put(key, result)
+    return result
 
 
 def check_reputation(parsed_email: ParsedEmail) -> EngineResult:
@@ -41,15 +68,27 @@ def check_reputation(parsed_email: ParsedEmail) -> EngineResult:
 
     score = 0.0
     evidence = []
+    answered = 0
 
     for zone in DNSBLS:
         listed = check_dnsbl(ip, zone)
 
-        if listed is True:
+        if listed is None:
+            evidence.append(f"{zone}: no usable answer (blocked, refused or offline)")
+            continue
+
+        answered += 1
+        if listed:
             score += 0.5
             evidence.append(f"{ip} is listed on {zone}")
-        elif listed is None:
-            evidence.append(f"{zone} refused the query (inconclusive)")
+
+    if answered == 0:
+        return EngineResult(
+            engine_name="reputation_engine",
+            score=0.0,
+            verdict="unknown",
+            evidence=evidence,
+        )
 
     score = min(score, 1.0)
 
@@ -57,7 +96,7 @@ def check_reputation(parsed_email: ParsedEmail) -> EngineResult:
         verdict = "fail"
     else:
         verdict = "pass"
-        evidence.append(f"{ip} not found on checked blocklists")
+        evidence.append(f"{ip} not found on {answered} checked blocklist(s)")
 
     return EngineResult(
         engine_name="reputation_engine",
@@ -68,10 +107,6 @@ def check_reputation(parsed_email: ParsedEmail) -> EngineResult:
 
 
 if __name__ == "__main__":
-    import os
-    import sys
-
-    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     sys.stdout.reconfigure(encoding="utf-8")
 
     from parser.parser import parse_email_file
@@ -82,6 +117,3 @@ if __name__ == "__main__":
     print(result.engine_name, result.score, result.verdict)
     for e in result.evidence:
         print(" -", e)
-
-    # Sanity check: 127.0.0.2 is the standard "always listed" test address
-    print("Test listing (should be True):", check_dnsbl("127.0.0.2", "bl.spamcop.net"))

@@ -80,7 +80,7 @@ if __name__ == "__main__":
 
     from parser.parser import parse_email_file
 
-    email = parse_email_file("parser/demo.eml")
+    email = parse_email_file("data/raw/real.eml")
     report = analyze_email(email)
 
     print("RISK:", report["risk_level"], report["risk_score"])

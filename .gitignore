@@ -22,3 +22,5 @@ htmlcov/
 # Logs
 *.log
 __pycache__/
+
+data/lookup_cache.json
