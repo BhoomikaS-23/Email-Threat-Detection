@@ -1,6 +1,5 @@
 import os
 import sys
-
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from schemas import ParsedEmail, EngineResult
@@ -8,6 +7,7 @@ from header_engine.header_engine import analyze_headers
 from geo_engine.geo_engine import trace_origin
 from reputation_engine.reputation_engine import check_reputation
 from nlp_engine.nlp_engine import classify_email
+from url_engine.url_engine import analyze_links
 
 # Each engine returns a score from 0 to 1. Weights say how much each one counts.
 # nlp_engine will be added here later.
@@ -16,6 +16,7 @@ ENGINES = {
     "header_engine": (analyze_headers, 0.25),
     "geo_engine": (trace_origin, 0.1),
     "reputation_engine": (check_reputation, 0.25),
+    "url_engine": (analyze_links, 0.25),
 }
 
 

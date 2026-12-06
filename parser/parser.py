@@ -220,7 +220,74 @@ def get_body(msg):
 
     return ""
 
+class LinkParser(HTMLParser):
+    """Collects every <a href> together with its visible text."""
 
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.links = []
+        self._href = None
+        self._text = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() == "a":
+            self._href = dict(attrs).get("href")
+            self._text = []
+
+    def handle_data(self, data):
+        if self._href is not None:
+            self._text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "a" and self._href is not None:
+            self.links.append({
+                "href": self._href.strip(),
+                "text": " ".join("".join(self._text).split()),
+            })
+            self._href = None
+
+
+URL_PATTERN = re.compile(r"https?://[^\s<>\"')\]]+", re.IGNORECASE)
+
+
+def extract_links(msg):
+    html_links, plain_links = [], []
+
+    for part in msg.walk():
+        if part.get_content_disposition() == "attachment":
+            continue
+
+        content_type = part.get_content_type()
+        if content_type not in ("text/html", "text/plain"):
+            continue
+
+        text = decode_payload(part)
+        if not text:
+            continue
+
+        if content_type == "text/html":
+            parser = LinkParser()
+            try:
+                parser.feed(text)
+                parser.close()
+            except Exception:
+                continue
+            html_links.extend(parser.links)
+        else:
+            plain_links.extend(
+                {"href": u.rstrip(".,;:!?"), "text": ""}
+                for u in URL_PATTERN.findall(text)
+            )
+
+    seen = set()
+    links = []
+    for link in html_links + plain_links:
+        href = link["href"]
+        if href.lower().startswith(("http://", "https://")) and href not in seen:
+            seen.add(href)
+            links.append(link)
+
+    return links
 # ============================================================
 # TEXT CLEANING
 # ============================================================
@@ -266,6 +333,7 @@ def parse_email_file(filename):
     # --------------------------------------------------------
 
     body = get_body(msg)
+    links = extract_links(msg)
 
     # --------------------------------------------------------
     # Result — built as a ParsedEmail, matching schemas.py

@@ -16,7 +16,7 @@ class ParsedEmail:
     received_lines: list[str]
     origin_ip: str | None = None
     attachments: list[dict[str, Any]] = field(default_factory=list)
-
+    links: list[dict[str, str]] = field(default_factory=list)
 
 @dataclass
 class EngineResult:
